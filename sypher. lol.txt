@@ -1,0 +1,105 @@
+-- 1) Carga segura del script original (si ya lo cargaste, comenta esta sección)
+local URL = "https://raw.githubusercontent.com/pnoiiiiiiiiiiiii/hoopz/refs/heads/main/hoopzbeta"
+local ok, src = pcall(function() return game:HttpGet(URL) end)
+if ok and src and #src > 32 then pcall(function() loadstring(src)() end) end
+ 
+-- 2) Patcher silencioso: reemplaza NEVERLOSE -> sypher.lol (incl. con espacios) y oculta emoji/iconos pequeños
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local LP = Players.LocalPlayer
+ 
+local REPL = "sypher.lol"
+local REPL_SPACED = "S Y P H E R . L O L"
+local MAX_EMOJI_SIZE = 28
+ 
+local targets = {
+  "neverlose","Neverlose","NEVERLOSE",
+  "never lose","Never Lose","NEVER LOSE",
+  "n e v e r l o s e","N E V E R L O S E"
+}
+ 
+local emojiHints = { "emoji","icon","logo","watermark","mark","badge","face","smile","sparkles","⭐","✨","🔥","💫","🌀","🌟" }
+ 
+local function normalize(s)
+  return (s or ""):gsub("%s+", ""):lower()
+end
+ 
+local function looksLikeEmoji(inst)
+  if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+    local sz = inst.AbsoluteSize
+    if sz.X <= MAX_EMOJI_SIZE and sz.Y <= MAX_EMOJI_SIZE then return true end
+    if #inst:GetChildren() == 0 and sz.X <= 64 and sz.Y <= 64 then return true end
+    local n = (inst.Name or ""):lower()
+    for _,h in ipairs(emojiHints) do if n:find(h) then return true end end
+  end
+  return false
+end
+ 
+local function replaceText(s)
+  if type(s) ~= "string" or #s == 0 then return s end
+  local collapsed = normalize(s)
+  if collapsed == "neverlose" then
+    return REPL_SPACED
+  end
+  local out = s
+  for _,p in ipairs(targets) do
+    out = out:gsub(p, REPL)
+  end
+  return out
+end
+ 
+local function patchNode(inst)
+  -- Oculta emoji/iconos (watermarks) pequeños
+  if looksLikeEmoji(inst) then pcall(function() inst.Visible = false end) end
+ 
+  -- Cambia texto en etiquetas/botones
+  if inst:IsA("TextLabel") or inst:IsA("TextButton") then
+    local t = inst.Text or ""
+    local newT = replaceText(t)
+    if newT ~= t then inst.Text = newT end
+  end
+ 
+  -- Busca texto en hijos de frames/imagenes
+  if inst:IsA("Frame") or inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+    for _,c in ipairs(inst:GetChildren()) do
+      if c:IsA("TextLabel") or c:IsA("TextButton") then
+        local t = c.Text or ""
+        local newT = replaceText(t)
+        if newT ~= t then c.Text = newT end
+      end
+    end
+  end
+end
+ 
+local function sweep(root)
+  for _,d in ipairs(root:GetDescendants()) do pcall(patchNode, d) end
+end
+ 
+-- Barrido inicial
+task.spawn(function()
+  task.wait(0.7)
+  local pg = LP:FindFirstChild("PlayerGui")
+  if pg then pcall(sweep, pg) end
+  pcall(sweep, CoreGui)
+end)
+ 
+-- Watchers (renombra todo lo que aparezca después)
+local function attach(root)
+  root.DescendantAdded:Connect(function(inst)
+    task.defer(function() pcall(patchNode, inst) end)
+  end)
+end
+ 
+local pg = LP:FindFirstChild("PlayerGui") or LP:WaitForChild("PlayerGui", 5)
+if pg then attach(pg) end
+attach(CoreGui)
+ 
+-- Mantenimiento periódico
+task.spawn(function()
+  while true do
+    task.wait(0.75)
+    local pg2 = LP:FindFirstChild("PlayerGui")
+    if pg2 then pcall(sweep, pg2) end
+    pcall(sweep, CoreGui)
+  end
+end)
